@@ -39,7 +39,7 @@ Kode mesin GOWA sudah ada di folder `gowa/`, jadi tidak perlu meng-clone repo GO
 |---|---|---|
 | PHP | 8.4+ | Ekstensi `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `curl`, `fileinfo` aktif. [Laragon](https://laragon.org) sudah menyediakan semuanya. |
 | Composer | 2.x | |
-| Go | sesuai `gowa/src/go.mod` | Hanya untuk mem-build `whatsapp.exe` sekali. Unduh di https://go.dev/dl |
+| Go | 1.26+ (lihat `gowa/src/go.mod`) | Hanya untuk mem-build `whatsapp.exe` sekali. Unduh di https://go.dev/dl |
 | Git | | |
 
 Node.js tidak wajib. Tailwind dan Alpine dimuat dari CDN.
