@@ -111,7 +111,7 @@ class GowaWebhookController extends Controller
         }
 
         try {
-            $dispatcher->queue($device, [['target' => $sender, 'name' => $name, 'vars' => []]], $rule->reply, $rule->url, source: 'autoreply');
+            $dispatcher->queue($device, [['target' => $sender, 'name' => $name, 'vars' => []]], $rule->reply, $rule->media_path, $rule->filename, source: 'autoreply');
             $rule->increment('hits');
         } catch (InvalidArgumentException) {
             // Out of quota or expired package: stay silent rather than error the webhook.

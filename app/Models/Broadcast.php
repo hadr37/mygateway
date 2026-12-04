@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'device_id', 'name', 'message', 'url', 'filename', 'delay_min', 'delay_max', 'status', 'total', 'sent', 'failed', 'starts_at'])]
+#[Fillable(['user_id', 'device_id', 'name', 'message', 'media_path', 'filename', 'delay_min', 'delay_max', 'status', 'total', 'sent', 'failed', 'starts_at'])]
 class Broadcast extends Model
 {
     protected function casts(): array

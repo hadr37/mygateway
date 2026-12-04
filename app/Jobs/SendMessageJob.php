@@ -46,8 +46,8 @@ class SendMessageJob implements ShouldQueue
         }
 
         try {
-            $waId = $message->url
-                ? $gowa->sendMedia($device, $message->target, $message->url, $message->message, $message->filename)
+            $waId = $message->media_path
+                ? $gowa->sendMedia($device, $message->target, $message->media_path, $message->message, $message->filename)
                 : $gowa->sendText($device, $message->target, (string) $message->message);
 
             $message->forceFill([

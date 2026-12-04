@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Broadcast;
 use App\Services\MessageDispatcher;
-use App\Support\SafeUrl;
+use App\Support\MediaFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -45,16 +45,13 @@ class BroadcastController extends Controller
             'group_name' => ['required_if:audience,group', 'nullable', 'string'],
             'targets' => ['required_if:audience,manual', 'nullable', 'string'],
             'message' => ['nullable', 'string', 'max:4000'],
-            'url' => ['nullable', 'url', 'max:255'],
+            'file' => MediaFile::rules(),
             'delay_min' => ['required', 'integer', 'min:'.$lo, 'max:'.$hi],
             'delay_max' => ['required', 'integer', 'min:'.$lo, 'max:'.$hi, 'gte:delay_min'],
             'starts_at' => ['nullable', 'date'],
         ]);
 
         $device = $user->devices()->findOrFail($data['device_id']);
-        if (! empty($data['url']) && ! SafeUrl::allowed($data['url'])) {
-            return back()->withInput()->with('error', 'URL media tidak diizinkan.');
-        }
 
         $recipients = match ($data['audience']) {
             'manual' => MessageDispatcher::parseTargets($data['targets'] ?? ''),
@@ -72,14 +69,16 @@ class BroadcastController extends Controller
         }
 
         $startsAt = ! empty($data['starts_at']) ? Carbon::parse($data['starts_at']) : null;
+        // One stored file is shared by every message of the broadcast.
+        $media = $request->hasFile('file') ? MediaFile::store($request->file('file'), $user->id) : ['media_path' => null, 'filename' => null];
 
         try {
-            $broadcast = DB::transaction(function () use ($user, $device, $data, $recipients, $startsAt, $dispatcher) {
+            $broadcast = DB::transaction(function () use ($user, $device, $data, $media, $recipients, $startsAt, $dispatcher) {
                 $broadcast = $user->broadcasts()->create([
                     'device_id' => $device->id,
                     'name' => $data['name'],
                     'message' => $data['message'] ?? null,
-                    'url' => $data['url'] ?? null,
+                    ...$media,
                     'delay_min' => $data['delay_min'],
                     'delay_max' => $data['delay_max'],
                     'total' => count($recipients),
@@ -87,12 +86,14 @@ class BroadcastController extends Controller
                     'status' => 'running',
                 ]);
 
-                $dispatcher->queue($device, $recipients, $data['message'] ?? null, $data['url'] ?? null, null, $startsAt,
+                $dispatcher->queue($device, $recipients, $data['message'] ?? null, $media['media_path'], $media['filename'], $startsAt,
                     [$data['delay_min'], $data['delay_max']], 'broadcast', $broadcast);
 
                 return $broadcast;
             });
         } catch (InvalidArgumentException $e) {
+            MediaFile::delete($media['media_path']);
+
             return back()->withInput()->with('error', $e->getMessage());
         }
 

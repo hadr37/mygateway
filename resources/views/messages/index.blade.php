@@ -48,7 +48,7 @@
                 <td class="p-3">{{ $m->device?->name }}</td>
                 <td class="p-3">{{ $m->direction === 'in' ? 'Masuk' : 'Keluar' }} <div class="text-xs text-slate-400">{{ $m->source }}</div></td>
                 <td class="p-3">{{ $m->target }}@if ($m->name)<div class="text-xs text-slate-500">{{ $m->name }}</div>@endif</td>
-                <td class="p-3 max-w-md whitespace-pre-line break-words">{{ \Illuminate\Support\Str::limit($m->message, 200) }}@if ($m->url)<div class="text-xs text-sky-700 break-all">{{ $m->url }}</div>@endif</td>
+                <td class="p-3 max-w-md whitespace-pre-line break-words">{{ \Illuminate\Support\Str::limit($m->message, 200) }}@if ($m->media_path)<div class="text-xs text-sky-700 break-all">Lampiran: {{ $m->filename }}</div>@endif</td>
                 <td class="p-3"><x-status :value="$m->status" />@if ($m->error)<div class="text-xs text-red-600 mt-1">{{ $m->error }}</div>@endif</td>
                 <td class="p-3">
                     @if ($m->status === 'pending')

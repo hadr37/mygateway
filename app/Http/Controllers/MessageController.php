@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Message;
 use App\Services\MessageDispatcher;
-use App\Support\SafeUrl;
+use App\Support\MediaFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -43,10 +43,10 @@ class MessageController extends Controller
 
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['id', 'device', 'direction', 'source', 'target', 'name', 'message', 'url', 'status', 'error', 'scheduled_at', 'sent_at', 'delivered_at', 'read_at', 'created_at']);
+            fputcsv($out, ['id', 'device', 'direction', 'source', 'target', 'name', 'message', 'file', 'status', 'error', 'scheduled_at', 'sent_at', 'delivered_at', 'read_at', 'created_at']);
             $query->chunk(500, function ($rows) use ($out) {
                 foreach ($rows as $m) {
-                    fputcsv($out, array_map([self::class, 'csvSafe'], [$m->id, $m->device?->name, $m->direction, $m->source, $m->target, $m->name, $m->message, $m->url, $m->status, $m->error,
+                    fputcsv($out, array_map([self::class, 'csvSafe'], [$m->id, $m->device?->name, $m->direction, $m->source, $m->target, $m->name, $m->message, $m->filename, $m->status, $m->error,
                         $m->scheduled_at, $m->sent_at, $m->delivered_at, $m->read_at, $m->created_at]));
                 }
             });
@@ -82,28 +82,27 @@ class MessageController extends Controller
             'device_id' => ['required', 'integer'],
             'target' => ['required', 'string'],
             'message' => ['nullable', 'string', 'max:4000'],
-            'url' => ['nullable', 'url', 'max:255'],
+            'file' => MediaFile::rules(),
             'schedule' => ['nullable', 'date'],
             'delay' => ['nullable', 'regex:/^\d+(\s*-\s*\d+)?$/'],
         ]);
         $device = $request->user()->devices()->findOrFail($data['device_id']);
-
-        if (! empty($data['url']) && ! SafeUrl::allowed($data['url'])) {
-            return back()->withInput()->with('error', 'URL media tidak diizinkan.');
-        }
+        $media = $request->hasFile('file') ? MediaFile::store($request->file('file'), $device->user_id) : ['media_path' => null, 'filename' => null];
 
         try {
             $queued = $dispatcher->queue(
                 $device,
                 MessageDispatcher::parseTargets($data['target']),
                 $data['message'] ?? null,
-                $data['url'] ?? null,
-                null,
+                $media['media_path'],
+                $media['filename'],
                 ! empty($data['schedule']) ? Carbon::parse($data['schedule']) : null,
                 MessageDispatcher::parseDelay($data['delay'] ?? null),
                 'web',
             );
         } catch (InvalidArgumentException $e) {
+            MediaFile::delete($media['media_path']);
+
             return back()->withInput()->with('error', $e->getMessage());
         }
 

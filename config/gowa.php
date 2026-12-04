@@ -19,6 +19,6 @@ return [
     // Package given to new registrations (matched by name).
     'default_package' => env('GATEWAY_DEFAULT_PACKAGE', 'Free'),
 
-    // Allow user webhooks and media URLs on private/loopback addresses (dev only).
+    // Allow user webhooks on private/loopback addresses (dev only).
     'allow_private_urls' => (bool) env('GATEWAY_ALLOW_PRIVATE_URLS', false),
 ];

@@ -20,7 +20,7 @@ Klien / aplikasi pelanggan ──► Laravel :8000 (akun, token, kuota, antrean,
 - **API ala Fonnte.** Endpoint: `/api/send`, `/validate`, `/status`, `/device`, `/get-whatsapp-group`, `/qr`, `/disconnect`.
   - Target dalam format `nomor|nama|var1`, dan bisa banyak target sekaligus.
   - Pesan mendukung `{name}`, `{var1}`, dan spintax `{a|b}`.
-  - Media bisa lewat `url` atau upload `file`.
+  - Media (gambar, video, PDF, dokumen) dikirim sebagai upload `file` multipart, maks 20 MB. Parameter `url` tidak didukung.
   - Pengiriman bisa diatur dengan `schedule` (unix timestamp), `delay` (`5` atau `5-15`), dan `countryCode`.
 - **Broadcast.** Kirim ke grup kontak, semua kontak, atau daftar manual, dengan jeda acak. Progres per penerima bisa dipantau, dan broadcast bisa dihentikan.
 - **Kontak.** Grup dan variabel per kontak, plus impor CSV (`nomor,nama,grup,var1,...`).
@@ -37,7 +37,7 @@ Kode mesin GOWA sudah ada di folder `gowa/`, jadi tidak perlu meng-clone repo GO
 
 | Software | Versi | Catatan |
 |---|---|---|
-| PHP | 8.4+ | Ekstensi `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `curl`, `fileinfo` aktif. [Laragon](https://laragon.org) sudah menyediakan semuanya. |
+| PHP | 8.4+ | Ekstensi `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `curl`, `fileinfo` aktif. [Laragon](https://laragon.org) sudah menyediakan semuanya. Di `php.ini`, set `upload_max_filesize` dan `post_max_size` minimal `25M` agar lampiran sampai 20 MB bisa diunggah (bawaan PHP hanya 2M/8M). |
 | Composer | 2.x | |
 | Go | 1.26+ (lihat `gowa/src/go.mod`) | Hanya untuk mem-build `whatsapp.exe` sekali. Unduh di https://go.dev/dl |
 | Git | | |
@@ -155,6 +155,7 @@ Data sesi WhatsApp tidak ada di Git. Untuk memindahkannya, matikan aplikasi deng
 
 - `gowa\src\storages\` (sesi WhatsApp)
 - `database\database.sqlite` (akun, perangkat, kontak, laporan)
+- `storage\app\private\media\` (lampiran yang diunggah, dipakai pesan terjadwal dan autoreply)
 - `.env` dan `gowa\src\.env`
 
 ## Konfigurasi penting (`.env`)
@@ -165,7 +166,7 @@ Data sesi WhatsApp tidak ada di Git. Untuk memindahkannya, matikan aplikasi deng
 | `GOWA_CALLBACK_URL` | Alamat Laravel yang dipanggil GOWA untuk webhook. Kalau diubah, jalankan `php artisan gateway:sync-devices --webhooks`. |
 | `GATEWAY_COUNTRY_CODE` | Pengganti awalan `0` (default `62`). |
 | `GATEWAY_DEFAULT_PACKAGE` | Paket untuk pendaftar baru. |
-| `GATEWAY_ALLOW_PRIVATE_URLS` | `false` (default) menolak URL media/webhook ke IP lokal/privat, untuk mencegah SSRF. |
+| `GATEWAY_ALLOW_PRIVATE_URLS` | `false` (default) menolak URL webhook ke IP lokal/privat, untuk mencegah SSRF. |
 
 ## Sebelum produksi
 

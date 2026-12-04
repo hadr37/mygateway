@@ -7,21 +7,18 @@ use App\Models\Device;
 use App\Models\Message;
 use App\Services\Gowa;
 use App\Services\MessageDispatcher;
+use App\Support\MediaFile;
 use App\Support\Phone;
-use App\Support\SafeUrl;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use Throwable;
 
 /** Fonnte-compatible endpoints, authenticated by device token. */
 class GatewayController extends Controller
 {
-    /** Files stored on the public disk must never be executable by the web server. */
-    public const UPLOAD_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', '3gp', 'mov', 'mp3', 'ogg', 'm4a', 'pdf', 'txt', 'csv', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip', 'rar'];
-
     private function device(Request $request): Device
     {
         return $request->attributes->get('device');
@@ -48,22 +45,8 @@ class GatewayController extends Controller
             return $this->error('maximum 1000 targets per request');
         }
 
-        $url = $request->input('url');
-        $filename = $request->input('filename');
-
-        if ($request->hasFile('file')) {
-            $file = $request->file('file');
-            if (! $file->isValid() || $file->getSize() > 20 * 1024 * 1024) {
-                return $this->error('file is invalid or larger than 20MB');
-            }
-            if (! in_array(strtolower((string) $file->guessExtension()), self::UPLOAD_EXTENSIONS, true)) {
-                return $this->error('file type is not allowed');
-            }
-            $path = $file->store('uploads/'.$device->user_id, 'public');
-            $url = Storage::disk('public')->url($path);
-            $filename ??= $file->getClientOriginalName();
-        } elseif ($url && ! SafeUrl::allowed($url)) {
-            return $this->error('url is not allowed');
+        if ($request->filled('url')) {
+            return $this->error('url is not supported, upload the media as file');
         }
 
         $schedule = null;
@@ -76,17 +59,28 @@ class GatewayController extends Controller
             $schedule = Carbon::createFromTimestamp($ts, config('app.timezone'));
         }
 
+        $media = ['media_path' => null, 'filename' => null];
+        if ($request->hasFile('file')) {
+            if (Validator::make($request->only('file'), ['file' => MediaFile::rules()])->fails()) {
+                return $this->error('file is invalid, not an allowed type or larger than 20MB');
+            }
+            $media = MediaFile::store($request->file('file'), $device->user_id);
+            $media['filename'] = $request->string('filename')->substr(0, 255)->value() ?: $media['filename'];
+        }
+
         try {
             $messages = $dispatcher->queue(
                 $device,
                 $recipients,
                 $request->input('message'),
-                $url,
-                $filename,
+                $media['media_path'],
+                $media['filename'],
                 $schedule,
                 MessageDispatcher::parseDelay($request->input('delay')),
             );
         } catch (InvalidArgumentException $e) {
+            MediaFile::delete($media['media_path']);
+
             return $this->error($e->getMessage());
         }
 

@@ -12,8 +12,10 @@ use App\Models\User;
 use App\Services\MessageDispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class GatewayTest extends TestCase
@@ -89,26 +91,174 @@ class GatewayTest extends TestCase
             && $r->hasHeader('Authorization'));
     }
 
-    public function test_media_url_goes_to_matching_gowa_endpoint(): void
+    /** Value of a plain field in a multipart request sent to GOWA. */
+    private function multipartField(HttpRequest $request, string $name): ?string
     {
+        return collect($request->data())->firstWhere('name', $name)['contents'] ?? null;
+    }
+
+    public function test_uploaded_image_is_uploaded_to_gowa_instead_of_a_url(): void
+    {
+        Storage::fake('local');
         $this->fakeGowa();
         $user = $this->customer();
         $device = $this->device($user);
 
-        $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'Brosur', 'url' => 'https://8.8.8.8/promo.jpg'],
-            ['Authorization' => $device->token])->assertJson(['status' => true]);
+        $this->withHeaders(['Authorization' => $device->token, 'Accept' => 'application/json'])->post('/api/send', [
+            'target' => '08123456789',
+            'message' => 'Brosur',
+            'file' => UploadedFile::fake()->image('promo.jpg'),
+        ])->assertJson(['status' => true]);
 
+        $message = Message::first();
+        $this->assertSame(['sent', 'promo.jpg'], [$message->status, $message->filename]);
+        Storage::disk('local')->assertExists($message->media_path);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/image')
-            && $r['image_url'] === 'https://8.8.8.8/promo.jpg' && $r['caption'] === 'Brosur');
+            && $r->isMultipart()
+            && $r->hasFile('image', null, 'promo.jpg')
+            && $this->multipartField($r, 'phone') === '628123456789'
+            && $this->multipartField($r, 'caption') === 'Brosur'
+            && $this->multipartField($r, 'image_url') === null);
     }
 
-    public function test_private_media_url_is_refused(): void
+    public function test_uploaded_pdf_is_sent_to_gowa_as_document(): void
     {
+        Storage::fake('local');
+        $this->fakeGowa();
+        $device = $this->device($this->customer());
+
+        $this->withHeaders(['Authorization' => $device->token, 'Accept' => 'application/json'])->post('/api/send', [
+            'target' => '08123456789',
+            'file' => UploadedFile::fake()->createWithContent('brosur.pdf', "%PDF-1.4\n%âãÏÓ\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"),
+        ])->assertJson(['status' => true]);
+
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/file') && $r->hasFile('file', null, 'brosur.pdf'));
+    }
+
+    public function test_send_refuses_media_url(): void
+    {
+        Http::fake();
+        $device = $this->device($this->customer());
+
+        $this->postJson('/api/send', ['target' => '08123456789', 'url' => 'https://8.8.8.8/promo.jpg'], ['Authorization' => $device->token])
+            ->assertJson(['status' => false, 'reason' => 'url is not supported, upload the media as file']);
+
+        $this->assertSame(0, Message::count());
+        Http::assertNothingSent();
+    }
+
+    public function test_send_refuses_disallowed_file_type(): void
+    {
+        Storage::fake('local');
+        $device = $this->device($this->customer());
+
+        $this->withHeaders(['Authorization' => $device->token, 'Accept' => 'application/json'])->post('/api/send', [
+            'target' => '08123456789',
+            'file' => UploadedFile::fake()->createWithContent('shell.php', '<?php system($_GET["c"]);'),
+        ])->assertJson(['status' => false, 'reason' => 'file is invalid, not an allowed type or larger than 20MB']);
+
+        $this->assertSame(0, Message::count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_missing_media_file_fails_the_message_and_refunds_quota(): void
+    {
+        Storage::fake('local');
+        Http::fake();
+        $user = $this->customer(quota: 5);
+        $device = $this->device($user);
+
+        app(MessageDispatcher::class)->queue($device, MessageDispatcher::parseTargets('08123456789'), null, 'media/'.$user->id.'/gone.jpg', 'gone.jpg');
+
+        $this->assertSame(['failed', 'media file not found'], [Message::first()->status, Message::first()->error]);
+        $this->assertSame(5, $user->fresh()->quota);
+        Http::assertNothingSent();
+    }
+
+    public function test_compose_form_uploads_one_file_for_every_target(): void
+    {
+        Storage::fake('local');
+        $this->fakeGowa();
         $user = $this->customer();
         $device = $this->device($user);
 
-        $this->postJson('/api/send', ['target' => '08123456789', 'url' => 'http://127.0.0.1:3100/devices'],
-            ['Authorization' => $device->token])->assertJson(['status' => false, 'reason' => 'url is not allowed']);
+        $this->actingAs($user)->post(route('messages.send'), [
+            'device_id' => $device->id,
+            'target' => "08123456789\n08129876543",
+            'message' => 'Katalog',
+            'file' => UploadedFile::fake()->image('katalog.png'),
+        ])->assertRedirect(route('messages.index'));
+
+        $paths = Message::pluck('media_path')->unique();
+        $this->assertCount(1, $paths);
+        Storage::disk('local')->assertExists($paths->first());
+        Http::assertSentCount(2);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/image') && $r->hasFile('image', null, 'katalog.png'));
+    }
+
+    public function test_broadcast_form_attaches_uploaded_file(): void
+    {
+        Storage::fake('local');
+        $this->fakeGowa();
+        $user = $this->customer();
+        $device = $this->device($user);
+
+        $this->actingAs($user)->post(route('broadcasts.store'), [
+            'name' => 'Promo',
+            'device_id' => $device->id,
+            'audience' => 'manual',
+            'targets' => '08123456789',
+            'message' => 'Promo akhir tahun',
+            'file' => UploadedFile::fake()->image('promo.jpg'),
+            'delay_min' => MessageDispatcher::delayBounds()[0],
+            'delay_max' => MessageDispatcher::delayBounds()[0],
+        ])->assertRedirect();
+
+        $broadcast = $user->broadcasts()->first();
+        $this->assertSame('promo.jpg', $broadcast->filename);
+        $this->assertSame($broadcast->media_path, Message::first()->media_path);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/image') && $r->hasFile('image', null, 'promo.jpg'));
+    }
+
+    public function test_forms_reject_disallowed_file_type(): void
+    {
+        Storage::fake('local');
+        $user = $this->customer();
+        $device = $this->device($user);
+
+        $this->actingAs($user)->post(route('messages.send'), [
+            'device_id' => $device->id,
+            'target' => '08123456789',
+            'file' => UploadedFile::fake()->createWithContent('shell.php', '<?php system($_GET["c"]);'),
+        ])->assertSessionHasErrors('file');
+
+        $this->assertSame(0, Message::count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_autoreply_sends_its_uploaded_file(): void
+    {
+        Storage::fake('local');
+        $this->fakeGowa();
+        Queue::fake([ForwardWebhookJob::class]);
+        $user = $this->customer();
+        $device = $this->device($user);
+
+        $this->actingAs($user)->post(route('autoreplies.store'), [
+            'match_type' => 'contains',
+            'keyword' => 'katalog',
+            'reply' => 'Ini katalog kami',
+            'file' => UploadedFile::fake()->createWithContent('katalog.pdf', "%PDF-1.4\n%âãÏÓ\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"),
+        ])->assertRedirect();
+
+        $this->webhook($device, ['event' => 'message', 'payload' => [
+            'id' => 'IN-1', 'chat_id' => '628555@s.whatsapp.net', 'from' => '628555@s.whatsapp.net',
+            'from_name' => 'Rina', 'is_from_me' => false, 'body' => 'minta katalog',
+        ]])->assertOk();
+
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/file')
+            && $r->hasFile('file', null, 'katalog.pdf')
+            && $this->multipartField($r, 'caption') === 'Ini katalog kami');
     }
 
     public function test_quota_and_expiry_block_sending(): void

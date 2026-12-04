@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Kirim Pesan')
 @section('content')
-<form method="POST" action="{{ route('messages.send') }}" class="rounded-lg bg-white border p-5 space-y-4 max-w-3xl">
+<form method="POST" action="{{ route('messages.send') }}" enctype="multipart/form-data" class="rounded-lg bg-white border p-5 space-y-4 max-w-3xl">
     @csrf
     <div>
         <label class="block text-sm font-medium mb-1">Perangkat</label>
@@ -23,8 +23,9 @@
     </div>
     <div class="grid sm:grid-cols-3 gap-4">
         <div class="sm:col-span-3">
-            <label class="block text-sm font-medium mb-1">URL media (opsional)</label>
-            <input name="url" value="{{ old('url') }}" placeholder="https://…/gambar.jpg atau .pdf / .mp4" class="w-full rounded border border-slate-300 px-3 py-2">
+            <label class="block text-sm font-medium mb-1">Lampiran (opsional)</label>
+            <input type="file" name="file" accept="{{ \App\Support\MediaFile::acceptAttribute() }}" class="w-full rounded border border-slate-300 px-3 py-2 text-sm">
+            <p class="text-xs text-slate-500 mt-1">Gambar, video, PDF, atau dokumen lain, maks 20 MB. Pesan menjadi keterangan (caption). Pilih ulang file jika form gagal dikirim.</p>
         </div>
         <div>
             <label class="block text-sm font-medium mb-1">Jadwal (opsional)</label>

@@ -2,7 +2,7 @@
 @section('title', 'Autoreply')
 @section('content')
 @php $types = \App\Models\Autoreply::MATCH_TYPES; @endphp
-<form method="POST" action="{{ route('autoreplies.store') }}" class="rounded-lg bg-white border p-5 space-y-3 max-w-3xl">
+<form method="POST" action="{{ route('autoreplies.store') }}" enctype="multipart/form-data" class="rounded-lg bg-white border p-5 space-y-3 max-w-3xl">
     @csrf
     <h2 class="font-semibold">Tambah aturan</h2>
     <div class="grid sm:grid-cols-3 gap-3">
@@ -16,7 +16,11 @@
         <input name="keyword" placeholder="halo|hai|ping" class="rounded border border-slate-300 px-3 py-2">
     </div>
     <textarea name="reply" rows="3" required placeholder="Balasan otomatis…" class="w-full rounded border border-slate-300 px-3 py-2"></textarea>
-    <input name="url" placeholder="URL media (opsional)" class="w-full rounded border border-slate-300 px-3 py-2">
+    <div>
+        <label class="block text-sm font-medium mb-1">Lampiran (opsional)</label>
+        <input type="file" name="file" accept="{{ \App\Support\MediaFile::acceptAttribute() }}" class="w-full rounded border border-slate-300 px-3 py-2 text-sm">
+        <p class="text-xs text-slate-500 mt-1">Gambar, video, PDF, atau dokumen lain, maks 20 MB.</p>
+    </div>
     <div class="flex gap-4 text-sm">
         <label class="flex items-center gap-2"><input type="checkbox" name="only_private" value="1" checked> Hanya chat pribadi (abaikan grup)</label>
         <input type="hidden" name="is_active" value="1">
@@ -36,7 +40,7 @@
                 <td class="p-3">{{ $r->device?->name ?? 'Semua' }}</td>
                 <td class="p-3">{{ $types[$r->match_type] ?? $r->match_type }}</td>
                 <td class="p-3 font-mono">{{ $r->keyword }}</td>
-                <td class="p-3 max-w-md whitespace-pre-line">{{ $r->reply }}@if ($r->url)<div class="text-xs text-sky-700 break-all">{{ $r->url }}</div>@endif</td>
+                <td class="p-3 max-w-md whitespace-pre-line">{{ $r->reply }}@if ($r->media_path)<div class="text-xs text-sky-700 break-all">Lampiran: {{ $r->filename }}</div>@endif</td>
                 <td class="p-3">{{ $r->hits }}×</td>
                 <td class="p-3">
                     <form method="POST" action="{{ route('autoreplies.toggle', $r) }}">@csrf

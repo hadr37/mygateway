@@ -111,7 +111,7 @@ class MessageDispatcher
         Device $device,
         array $recipients,
         ?string $message,
-        ?string $url = null,
+        ?string $mediaPath = null,
         ?string $filename = null,
         ?Carbon $startAt = null,
         ?array $delay = null,
@@ -122,8 +122,8 @@ class MessageDispatcher
         if ($recipients === []) {
             throw new InvalidArgumentException('no valid target');
         }
-        if (trim((string) $message) === '' && ! $url) {
-            throw new InvalidArgumentException('message or url is required');
+        if (trim((string) $message) === '' && ! $mediaPath) {
+            throw new InvalidArgumentException('message or file is required');
         }
 
         $user = $device->user;
@@ -149,7 +149,7 @@ class MessageDispatcher
                 'target' => $recipient['target'],
                 'name' => $recipient['name'] ?? null,
                 'message' => MessageTemplate::render($message, $recipient['name'] ?? null, $recipient['vars'] ?? []),
-                'url' => $url,
+                'media_path' => $mediaPath,
                 'filename' => $filename,
                 'status' => 'pending',
                 'scheduled_at' => $at,

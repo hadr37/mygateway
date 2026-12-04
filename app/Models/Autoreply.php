@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Fillable(['user_id', 'device_id', 'keyword', 'match_type', 'reply', 'url', 'only_private', 'is_active'])]
+#[Fillable(['user_id', 'device_id', 'keyword', 'match_type', 'reply', 'media_path', 'filename', 'only_private', 'is_active'])]
 class Autoreply extends Model
 {
     public const MATCH_TYPES = [

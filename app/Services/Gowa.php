@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\Device;
+use App\Support\MediaFile;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
@@ -147,23 +149,30 @@ class Gowa
         return (string) ($results['message_id'] ?? '');
     }
 
-    /** Send media by URL; the type follows the file extension. */
-    public function sendMedia(Device $device, string $target, string $url, ?string $caption = null, ?string $filename = null): string
+    /**
+     * Upload a stored media file to GOWA. GOWA only accepts JPEG/PNG as images and
+     * MP4/MKV/AVI as videos, so every other type is sent as a document.
+     */
+    public function sendMedia(Device $device, string $target, string $mediaPath, ?string $caption = null, ?string $filename = null): string
     {
-        $ext = strtolower(pathinfo(parse_url($url, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
-        $ext = $filename ? strtolower(pathinfo($filename, PATHINFO_EXTENSION)) ?: $ext : $ext;
+        $disk = Storage::disk(MediaFile::DISK);
+        if (! $disk->exists($mediaPath)) {
+            throw new RuntimeException('media file not found');
+        }
 
-        [$endpoint, $field] = match (true) {
-            in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) => ['/send/image', 'image_url'],
-            in_array($ext, ['mp4', '3gp', 'mov', 'mkv'], true) => ['/send/video', 'video_url'],
-            default => ['/send/file', 'file_url'],
+        $mime = $disk->mimeType($mediaPath) ?: 'application/octet-stream';
+        $field = match (true) {
+            in_array($mime, ['image/jpeg', 'image/png'], true) => 'image',
+            in_array($mime, ['video/mp4', 'video/x-matroska', 'video/x-msvideo'], true) => 'video',
+            default => 'file',
         };
 
-        $results = $this->results($this->http($device)->post($endpoint, array_filter([
-            'phone' => $target,
-            $field => $url,
-            'caption' => $caption,
-        ], fn ($v) => $v !== null && $v !== '')));
+        $results = $this->results($this->http($device)
+            ->attach($field, $disk->get($mediaPath), $filename ?: basename($mediaPath), ['Content-Type' => $mime])
+            ->post('/send/'.$field, array_filter([
+                'phone' => $target,
+                'caption' => $caption,
+            ], fn ($v) => $v !== null && $v !== '')));
 
         return (string) ($results['message_id'] ?? '');
     }

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Autoreply;
-use App\Support\SafeUrl;
+use App\Support\MediaFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -59,14 +59,17 @@ class AutoreplyController extends Controller
             'match_type' => ['required', Rule::in(array_keys(Autoreply::MATCH_TYPES))],
             'keyword' => ['required_unless:match_type,any', 'nullable', 'string', 'max:255'],
             'reply' => ['required', 'string', 'max:4000'],
-            'url' => ['nullable', 'url', 'max:255'],
+            'file' => MediaFile::rules(),
         ]);
+        unset($data['file']);
 
-        abort_if(! empty($data['url']) && ! SafeUrl::allowed($data['url']), 422, 'URL media tidak diizinkan');
+        // Without a new upload, an update keeps the rule's current media.
+        $media = $request->hasFile('file') ? MediaFile::store($request->file('file'), $request->user()->id) : [];
 
         return [
             ...$data,
-            'device_id' => $data['device_id'] ?: null,
+            ...$media,
+            'device_id' => $data['device_id'] ?? null,
             'only_private' => $request->boolean('only_private'),
             'is_active' => $request->boolean('is_active', true),
         ];
