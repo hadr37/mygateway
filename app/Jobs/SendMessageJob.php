@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Message;
 use App\Services\Gowa;
+use App\Support\Watermark;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
@@ -45,10 +46,13 @@ class SendMessageJob implements ShouldQueue
             return;
         }
 
+        // The stored message stays as written; only what goes to WhatsApp carries the watermark.
+        $text = Watermark::apply($message->message, $user);
+
         try {
             $waId = $message->media_path
-                ? $gowa->sendMedia($device, $message->target, $message->media_path, $message->message, $message->filename)
-                : $gowa->sendText($device, $message->target, (string) $message->message);
+                ? $gowa->sendMedia($device, $message->target, $message->media_path, $text, $message->filename)
+                : $gowa->sendText($device, $message->target, (string) $text);
 
             $message->forceFill([
                 'status' => 'sent',

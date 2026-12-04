@@ -20,4 +20,34 @@
     <p class="text-xs text-slate-500">Rentang yang diizinkan {{ \App\Services\MessageDispatcher::LIMIT_MIN }}–{{ \App\Services\MessageDispatcher::LIMIT_MAX }} detik. Bawaan: {{ implode('–', \App\Services\MessageDispatcher::DEFAULT_DELAY) }} detik.</p>
     <button class="rounded bg-emerald-600 px-4 py-2 text-white font-semibold">Simpan</button>
 </form>
+
+<form method="POST" action="{{ route('admin.settings.watermark') }}" class="mt-6 rounded-lg bg-white border p-5 space-y-4 max-w-2xl">
+    @csrf @method('PUT')
+    <div>
+        <h2 class="font-semibold">Watermark pesan</h2>
+        <p class="text-sm text-slate-600 mt-1">Ditambahkan di akhir setiap pesan (atau caption media) yang dikirim pelanggan lewat gateway. Pesan dari akun admin tidak diberi watermark. Link otomatis bisa diklik di WhatsApp.</p>
+    </div>
+    <label class="flex items-center gap-2 text-sm">
+        <input type="hidden" name="watermark_enabled" value="0">
+        <input type="checkbox" name="watermark_enabled" value="1" @checked(old('watermark_enabled', \App\Support\Watermark::enabled()))> Aktifkan watermark
+    </label>
+    <div class="grid sm:grid-cols-2 gap-4">
+        <label class="text-sm">
+            <span class="block font-medium mb-1">Teks</span>
+            <input name="watermark_text" maxlength="100" value="{{ old('watermark_text', \App\Support\Watermark::text()) }}" placeholder="{{ \App\Support\Watermark::DEFAULT_TEXT }}" class="w-full rounded border border-slate-300 px-3 py-2">
+        </label>
+        <label class="text-sm">
+            <span class="block font-medium mb-1">Link web</span>
+            <input type="url" name="watermark_url" value="{{ old('watermark_url', \App\Support\Watermark::url()) }}" placeholder="https://mygateway.id" class="w-full rounded border border-slate-300 px-3 py-2">
+        </label>
+    </div>
+    <div class="text-sm">
+        <span class="block font-medium mb-1">Contoh hasil</span>
+        <div class="rounded bg-emerald-50 border border-emerald-100 p-3 whitespace-pre-line text-slate-700">Halo Budi, pesanan Anda sudah dikirim.
+
+@if (\App\Support\Watermark::footer()){{ \App\Support\Watermark::footer() }}@else<span class="text-slate-400">(watermark nonaktif)</span>@endif</div>
+        <p class="text-xs text-slate-500 mt-1">Teks di antara <code>_…_</code> tampil miring di WhatsApp. Kosongkan link bila belum punya domain; watermark tampil tanpa link.</p>
+    </div>
+    <button class="rounded bg-emerald-600 px-4 py-2 text-white font-semibold">Simpan watermark</button>
+</form>
 @endsection

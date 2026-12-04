@@ -8,8 +8,10 @@ use App\Models\Autoreply;
 use App\Models\Device;
 use App\Models\Message;
 use App\Models\Package;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\MessageDispatcher;
+use App\Support\Watermark;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
@@ -117,7 +119,7 @@ class GatewayTest extends TestCase
             && $r->isMultipart()
             && $r->hasFile('image', null, 'promo.jpg')
             && $this->multipartField($r, 'phone') === '628123456789'
-            && $this->multipartField($r, 'caption') === 'Brosur'
+            && str_starts_with((string) $this->multipartField($r, 'caption'), "Brosur\n\n_Dikirim via MyGateway_")
             && $this->multipartField($r, 'image_url') === null);
     }
 
@@ -258,7 +260,7 @@ class GatewayTest extends TestCase
 
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/file')
             && $r->hasFile('file', null, 'katalog.pdf')
-            && $this->multipartField($r, 'caption') === 'Ini katalog kami');
+            && str_starts_with((string) $this->multipartField($r, 'caption'), 'Ini katalog kami'));
     }
 
     public function test_quota_and_expiry_block_sending(): void
@@ -289,6 +291,46 @@ class GatewayTest extends TestCase
         $this->assertSame('failed', $message->status);
         $this->assertSame('not logged in', $message->error);
         $this->assertSame(5, $user->fresh()->quota);
+    }
+
+    public function test_customer_messages_carry_watermark_with_link_but_stored_text_does_not(): void
+    {
+        $this->fakeGowa();
+        Setting::put(['watermark_url' => 'https://mygateway.id']);
+        $device = $this->device($this->customer());
+
+        $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'Pesanan dikirim'], ['Authorization' => $device->token])->assertOk();
+
+        Http::assertSent(fn (HttpRequest $r) => $r['message'] === "Pesanan dikirim\n\n_Dikirim via MyGateway_\nhttps://mygateway.id");
+        $this->assertSame('Pesanan dikirim', Message::first()->message);
+    }
+
+    public function test_admin_messages_and_disabled_watermark_send_plain_text(): void
+    {
+        $this->fakeGowa();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $adminDevice = $this->device($admin);
+        $customerDevice = $this->device($this->customer());
+
+        $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'Dari admin'], ['Authorization' => $adminDevice->token])->assertOk();
+        Setting::put(['watermark_enabled' => '0']);
+        $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'Dari pelanggan'], ['Authorization' => $customerDevice->token])->assertOk();
+
+        Http::assertSent(fn (HttpRequest $r) => $r['message'] === 'Dari admin');
+        Http::assertSent(fn (HttpRequest $r) => $r['message'] === 'Dari pelanggan');
+    }
+
+    public function test_only_admin_can_change_watermark_and_link_must_be_a_web_url(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $settings = ['watermark_enabled' => '1', 'watermark_text' => 'Kirim via MyGateway', 'watermark_url' => 'https://mygateway.id'];
+
+        $this->actingAs($this->customer())->put(route('admin.settings.watermark'), $settings)->assertForbidden();
+        $this->actingAs($admin)->put(route('admin.settings.watermark'), [...$settings, 'watermark_url' => 'javascript:alert(1)'])
+            ->assertSessionHasErrors('watermark_url');
+        $this->actingAs($admin)->put(route('admin.settings.watermark'), $settings)->assertSessionHasNoErrors();
+
+        $this->assertSame("_Kirim via MyGateway_\nhttps://mygateway.id", Watermark::footer());
     }
 
     public function test_superadmin_sets_random_delay_range_that_senders_cannot_escape(): void

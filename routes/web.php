@@ -76,5 +76,6 @@ Route::middleware('auth')->group(function () {
         Route::delete('/packages/{package}', [AdminPackageController::class, 'destroy'])->name('packages.destroy');
         Route::get('/settings', [AdminSettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [AdminSettingController::class, 'update'])->name('settings.update');
+        Route::put('/settings/watermark', [AdminSettingController::class, 'updateWatermark'])->name('settings.watermark');
     });
 });

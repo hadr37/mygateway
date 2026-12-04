@@ -29,4 +29,20 @@ class SettingController extends Controller
 
         return back()->with('success', 'Pengaturan jeda acak disimpan.');
     }
+
+    public function updateWatermark(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'watermark_text' => ['nullable', 'string', 'max:100'],
+            'watermark_url' => ['nullable', 'url:http,https', 'max:255'],
+        ]);
+
+        Setting::put([
+            'watermark_enabled' => $request->boolean('watermark_enabled') ? '1' : '0',
+            'watermark_text' => $data['watermark_text'] ?? '',
+            'watermark_url' => $data['watermark_url'] ?? null,
+        ]);
+
+        return back()->with('success', 'Pengaturan watermark disimpan.');
+    }
 }
