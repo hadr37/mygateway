@@ -1,0 +1,323 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ForwardWebhookJob;
+use App\Jobs\SendMessageJob;
+use App\Models\Autoreply;
+use App\Models\Device;
+use App\Models\Message;
+use App\Models\Package;
+use App\Models\User;
+use App\Services\MessageDispatcher;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class GatewayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function customer(int $quota = 10, bool $expired = false): User
+    {
+        $package = Package::firstOrCreate(['name' => 'Lite'], ['price' => 0, 'quota' => 1000, 'max_devices' => 1, 'duration_days' => 30]);
+
+        return User::factory()->create([
+            'package_id' => $package->id,
+            'quota' => $quota,
+            'package_expires_at' => $expired ? now()->subDay() : now()->addDays(30),
+        ]);
+    }
+
+    private function device(User $user, string $status = 'connected'): Device
+    {
+        return $user->devices()->create(['name' => 'CS', 'status' => $status, 'phone' => '628111']);
+    }
+
+    private function fakeGowa(): void
+    {
+        Http::fake([
+            '127.0.0.1:3100/send/*' => Http::sequence()
+                ->push(['code' => 'SUCCESS', 'results' => ['message_id' => 'WA-1', 'status' => 'ok']])
+                ->push(['code' => 'SUCCESS', 'results' => ['message_id' => 'WA-2', 'status' => 'ok']])
+                ->push(['code' => 'SUCCESS', 'results' => ['message_id' => 'WA-3', 'status' => 'ok']]),
+        ]);
+    }
+
+    private function webhook(Device $device, array $body, ?string $secret = null)
+    {
+        $json = json_encode($body);
+        $sig = 'sha256='.hash_hmac('sha256', $json, $secret ?? $device->gowa_secret);
+
+        return $this->call('POST', '/api/gowa/webhook/'.$device->gowa_id, [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => $sig], $json);
+    }
+
+    public function test_send_rejects_unknown_token(): void
+    {
+        $this->postJson('/api/send', ['target' => '0812', 'message' => 'x'], ['Authorization' => 'nope'])
+            ->assertStatus(401)->assertJson(['status' => false, 'reason' => 'invalid token']);
+    }
+
+    public function test_send_fonnte_style_targets_personalises_and_charges_quota(): void
+    {
+        $this->fakeGowa();
+        $user = $this->customer(quota: 10);
+        $device = $this->device($user);
+
+        $response = $this->postJson('/api/send', [
+            'target' => '08123456789|Budi|Jakarta, 628129876543|Sari, abc',
+            'message' => 'Halo {name} dari {var1}',
+        ], ['Authorization' => $device->token]);
+
+        $response->assertOk()->assertJson([
+            'status' => true,
+            'process' => 'pending',
+            'target' => ['628123456789', '628129876543'],
+            'invalid' => ['abc'],
+        ]);
+
+        $this->assertSame(['sent', 'sent'], Message::orderBy('id')->pluck('status')->all());
+        $this->assertSame('Halo Budi dari Jakarta', Message::orderBy('id')->first()->message);
+        $this->assertSame(8, $user->fresh()->quota);
+
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/message')
+            && $r->hasHeader('X-Device-Id', $device->gowa_id)
+            && $r['phone'] === '628123456789'
+            && $r->hasHeader('Authorization'));
+    }
+
+    public function test_media_url_goes_to_matching_gowa_endpoint(): void
+    {
+        $this->fakeGowa();
+        $user = $this->customer();
+        $device = $this->device($user);
+
+        $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'Brosur', 'url' => 'https://8.8.8.8/promo.jpg'],
+            ['Authorization' => $device->token])->assertJson(['status' => true]);
+
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/send/image')
+            && $r['image_url'] === 'https://8.8.8.8/promo.jpg' && $r['caption'] === 'Brosur');
+    }
+
+    public function test_private_media_url_is_refused(): void
+    {
+        $user = $this->customer();
+        $device = $this->device($user);
+
+        $this->postJson('/api/send', ['target' => '08123456789', 'url' => 'http://127.0.0.1:3100/devices'],
+            ['Authorization' => $device->token])->assertJson(['status' => false, 'reason' => 'url is not allowed']);
+    }
+
+    public function test_quota_and_expiry_block_sending(): void
+    {
+        $user = $this->customer(quota: 1);
+        $device = $this->device($user);
+
+        $this->postJson('/api/send', ['target' => '0811111111,0822222222', 'message' => 'x'], ['Authorization' => $device->token])
+            ->assertJson(['status' => false, 'reason' => 'quota not enough']);
+
+        $expired = $this->customer(quota: 100, expired: true);
+        $expiredDevice = $this->device($expired);
+        $this->postJson('/api/send', ['target' => '0811111111', 'message' => 'x'], ['Authorization' => $expiredDevice->token])
+            ->assertJson(['status' => false, 'reason' => 'package expired']);
+
+        $this->assertSame(0, Message::count());
+    }
+
+    public function test_failed_send_refunds_quota(): void
+    {
+        Http::fake(['127.0.0.1:3100/*' => Http::response(['code' => 'ERROR', 'message' => 'not logged in'], 500)]);
+        $user = $this->customer(quota: 5);
+        $device = $this->device($user);
+
+        $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'x'], ['Authorization' => $device->token])->assertOk();
+
+        $message = Message::first();
+        $this->assertSame('failed', $message->status);
+        $this->assertSame('not logged in', $message->error);
+        $this->assertSame(5, $user->fresh()->quota);
+    }
+
+    public function test_superadmin_sets_random_delay_range_that_senders_cannot_escape(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $user = $this->customer();
+        $device = $this->device($user);
+
+        $this->actingAs($user)->put(route('admin.settings.update'), ['delay_min' => 20, 'delay_max' => 30])->assertForbidden();
+        $this->actingAs($admin)->put(route('admin.settings.update'), ['delay_min' => 30, 'delay_max' => 20])->assertSessionHasErrors('delay_max');
+        $this->actingAs($admin)->put(route('admin.settings.update'), ['delay_min' => 20, 'delay_max' => 30])->assertSessionHasNoErrors();
+        $this->assertSame([20, 30], MessageDispatcher::delayBounds());
+
+        $at = now()->addHour()->startOfMinute();
+        // "delay=1" is below the admin's minimum, so it is raised to 20 seconds.
+        $this->postJson('/api/send', [
+            'target' => '0811111111,0822222222,0833333333',
+            'message' => 'x',
+            'schedule' => $at->timestamp,
+            'delay' => '1',
+        ], ['Authorization' => $device->token])->assertJson(['status' => true]);
+
+        $times = Message::orderBy('id')->pluck('scheduled_at');
+        $this->assertTrue($times[1]->equalTo($at->copy()->addSeconds(20)));
+        $this->assertTrue($times[2]->equalTo($at->copy()->addSeconds(40)));
+
+        // Without a delay the admin's random range applies.
+        Message::query()->delete();
+        $this->postJson('/api/send', ['target' => '0811111111,0822222222', 'message' => 'x', 'schedule' => $at->timestamp],
+            ['Authorization' => $device->token])->assertJson(['status' => true]);
+        $gap = $at->diffInSeconds(Message::orderBy('id')->pluck('scheduled_at')[1]);
+        $this->assertGreaterThanOrEqual(20, $gap);
+        $this->assertLessThanOrEqual(30, $gap);
+    }
+
+    public function test_scheduled_and_delayed_messages_are_queued_for_later(): void
+    {
+        Queue::fake();
+        $user = $this->customer();
+        $device = $this->device($user);
+        $at = now()->addHour()->startOfMinute();
+
+        $this->postJson('/api/send', [
+            'target' => '0811111111,0822222222',
+            'message' => 'x',
+            'schedule' => $at->timestamp,
+            'delay' => '10',
+        ], ['Authorization' => $device->token])->assertJson(['status' => true]);
+
+        $times = Message::orderBy('id')->pluck('scheduled_at');
+        $this->assertTrue($times[0]->equalTo($at));
+        $this->assertTrue($times[1]->equalTo($at->copy()->addSeconds(10)));
+        Queue::assertPushed(SendMessageJob::class, 2);
+    }
+
+    public function test_webhook_rejects_bad_signature(): void
+    {
+        $device = $this->device($this->customer());
+
+        $this->webhook($device, ['event' => 'message', 'payload' => []], 'wrong-secret')->assertStatus(401);
+    }
+
+    public function test_incoming_message_is_stored_forwarded_and_autoreplied(): void
+    {
+        $this->fakeGowa();
+        Queue::fake([ForwardWebhookJob::class]);
+        $user = $this->customer(quota: 10);
+        $device = $this->device($user);
+        $device->update(['webhook_url' => 'https://example.com/hook']);
+        Autoreply::create(['user_id' => $user->id, 'match_type' => 'contains', 'keyword' => 'harga|price', 'reply' => 'Harga mulai 10rb']);
+        Autoreply::create(['user_id' => $user->id, 'match_type' => 'any', 'reply' => 'Default']);
+
+        $this->webhook($device, ['event' => 'message', 'payload' => [
+            'id' => 'IN-1', 'chat_id' => '628555@s.whatsapp.net', 'from' => '628555@s.whatsapp.net',
+            'from_name' => 'Rina', 'is_from_me' => false, 'body' => 'Berapa HARGA nya?',
+        ]])->assertOk();
+
+        $this->assertDatabaseHas('messages', ['direction' => 'in', 'target' => '628555', 'name' => 'Rina', 'status' => 'received']);
+        $this->assertDatabaseHas('messages', ['direction' => 'out', 'source' => 'autoreply', 'target' => '628555', 'message' => 'Harga mulai 10rb', 'status' => 'sent']);
+        Queue::assertPushed(ForwardWebhookJob::class, fn ($job) => $job->payload['sender'] === '628555' && $job->payload['message'] === 'Berapa HARGA nya?');
+    }
+
+    public function test_group_messages_skip_private_only_autoreply_and_own_messages_are_ignored(): void
+    {
+        Http::fake();
+        $user = $this->customer();
+        $device = $this->device($user);
+        Autoreply::create(['user_id' => $user->id, 'match_type' => 'any', 'reply' => 'Hi', 'only_private' => true]);
+
+        $this->webhook($device, ['event' => 'message', 'payload' => [
+            'id' => 'G-1', 'chat_id' => '120363@g.us', 'from' => '628777@s.whatsapp.net', 'is_from_me' => false, 'body' => 'halo',
+        ]])->assertOk();
+        $this->webhook($device, ['event' => 'message', 'payload' => [
+            'id' => 'ME-1', 'chat_id' => '628777@s.whatsapp.net', 'from' => '628111@s.whatsapp.net', 'is_from_me' => true, 'body' => 'halo',
+        ]])->assertOk();
+
+        $this->assertSame(0, Message::where('direction', 'out')->count());
+        $this->assertSame(1, Message::where('direction', 'in')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_ack_moves_status_to_delivered_then_read(): void
+    {
+        $user = $this->customer();
+        $device = $this->device($user);
+        $m = Message::create(['user_id' => $user->id, 'device_id' => $device->id, 'target' => '628123', 'status' => 'sent', 'wa_message_id' => 'WA-9']);
+
+        $this->webhook($device, ['event' => 'message.ack', 'payload' => ['ids' => ['WA-9'], 'receipt_type' => 'delivered']])->assertOk();
+        $this->assertSame('delivered', $m->fresh()->status);
+
+        $this->webhook($device, ['event' => 'message.ack', 'payload' => ['ids' => ['WA-9'], 'receipt_type' => 'read']])->assertOk();
+        $this->assertSame('read', $m->fresh()->status);
+
+        // A late "delivered" must not downgrade a read message.
+        $this->webhook($device, ['event' => 'message.ack', 'payload' => ['ids' => ['WA-9'], 'receipt_type' => 'delivered']])->assertOk();
+        $this->assertSame('read', $m->fresh()->status);
+    }
+
+    public function test_logged_out_event_marks_device_disconnected(): void
+    {
+        $device = $this->device($this->customer());
+
+        $this->webhook($device, ['event' => 'device.logged_out', 'payload' => []])->assertOk();
+
+        $this->assertSame('disconnected', $device->fresh()->status);
+    }
+
+    public function test_users_cannot_see_each_others_devices_or_messages(): void
+    {
+        $owner = $this->customer();
+        $device = $this->device($owner);
+        $other = User::factory()->create();
+        $message = Message::create(['user_id' => $owner->id, 'device_id' => $device->id, 'target' => '628', 'status' => 'pending']);
+
+        $this->actingAs($other)->get(route('devices.show', $device))->assertNotFound();
+        $this->actingAs($other)->post(route('devices.token', $device))->assertNotFound();
+        $this->actingAs($other)->post(route('messages.cancel', $message))->assertNotFound();
+        $this->actingAs($other)->get(route('admin.users.index'))->assertForbidden();
+    }
+
+    public function test_device_limit_follows_package(): void
+    {
+        Http::fake(['127.0.0.1:3100/devices' => Http::response(['code' => 'SUCCESS', 'results' => ['id' => 'x']])]);
+        $user = $this->customer();
+        $this->device($user);
+
+        $this->actingAs($user)->post(route('devices.store'), ['name' => 'Kedua'])
+            ->assertSessionHas('error');
+        $this->assertSame(1, $user->devices()->count());
+    }
+
+    public function test_registration_gets_default_package(): void
+    {
+        Package::create(['name' => 'Free', 'price' => 0, 'quota' => 100, 'max_devices' => 1, 'duration_days' => 7]);
+
+        $this->post('/register', [
+            'name' => 'Toko A', 'email' => 'a@example.com', 'password' => 'rahasia123', 'password_confirmation' => 'rahasia123',
+        ])->assertRedirect(route('dashboard'));
+
+        $user = User::where('email', 'a@example.com')->first();
+        $this->assertSame(100, $user->quota);
+        $this->assertSame('Free', $user->package->name);
+        $this->assertTrue($user->package_expires_at->isFuture());
+    }
+
+    public function test_pages_render(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $device = $this->device($admin, 'disconnected');
+        Http::fake(['127.0.0.1:3100/*' => Http::response(['code' => 'SUCCESS', 'results' => ['is_connected' => false, 'is_logged_in' => false]])]);
+
+        foreach (['dashboard', 'devices.index', 'messages.compose', 'messages.index', 'contacts.index', 'broadcasts.index',
+            'broadcasts.create', 'autoreplies.index', 'docs', 'tips', 'packages', 'admin.users.index', 'admin.packages.index', 'admin.settings.index'] as $route) {
+            $response = $this->actingAs($admin)->get(route($route));
+            $this->assertSame(200, $response->status(), "$route returned {$response->status()} ".$response->headers->get('Location'));
+        }
+        $this->actingAs($admin)->get(route('devices.show', $device))->assertOk()->assertSee($device->name);
+        // Signed-in users can open the landing page ("Kunjungi situs") and get a link back to the dashboard.
+        $this->get('/')->assertOk()->assertSee(route('dashboard'));
+    }
+}
