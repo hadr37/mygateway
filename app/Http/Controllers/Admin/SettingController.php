@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Services\MessageDispatcher;
+use App\Support\Branding;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rules\File;
 use Illuminate\View\View;
 
 class SettingController extends Controller
@@ -44,5 +46,23 @@ class SettingController extends Controller
         ]);
 
         return back()->with('success', 'Pengaturan watermark disimpan.');
+    }
+
+    public function updateLogo(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'logo' => ['required', File::types(Branding::LOGO_EXTENSIONS)->max(Branding::LOGO_MAX_KILOBYTES)],
+        ]);
+
+        Branding::replaceLogo($request->file('logo'));
+
+        return back()->with('success', 'Logo diperbarui.');
+    }
+
+    public function destroyLogo(): RedirectResponse
+    {
+        Branding::removeLogo();
+
+        return back()->with('success', 'Logo dikembalikan ke bawaan.');
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Package;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\MessageDispatcher;
+use App\Support\Branding;
 use App\Support\Watermark;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -318,6 +319,42 @@ class GatewayTest extends TestCase
 
         Http::assertSent(fn (HttpRequest $r) => $r['message'] === 'Dari admin');
         Http::assertSent(fn (HttpRequest $r) => $r['message'] === 'Dari pelanggan');
+    }
+
+    public function test_admin_uploaded_logo_replaces_the_old_one_and_shows_on_pages(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->image('lama.png')])->assertSessionHasNoErrors();
+        $oldPath = Branding::logoPath();
+        $this->actingAs($admin)->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->image('baru.png')])->assertSessionHasNoErrors();
+        $newPath = Branding::logoPath();
+
+        Storage::disk('public')->assertMissing($oldPath);
+        Storage::disk('public')->assertExists($newPath);
+        $this->actingAs($admin)->get(route('dashboard'))->assertSee('storage/'.$newPath);
+        auth()->logout();
+        $this->get(route('login'))->assertSee('storage/'.$newPath);
+        $this->get(route('home'))->assertSee('storage/'.$newPath);
+    }
+
+    public function test_logo_removal_restores_default_and_only_admin_may_change_logo(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->image('logo.png')]);
+        $path = Branding::logoPath();
+
+        $this->actingAs($this->customer())->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->image('x.png')])->assertForbidden();
+        $this->actingAs($this->customer())->delete(route('admin.settings.logo.destroy'))->assertForbidden();
+        $this->actingAs($admin)->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->createWithContent('logo.svg', '<svg onload="alert(1)"/>')])
+            ->assertSessionHasErrors('logo');
+        $this->assertSame($path, Branding::logoPath());
+
+        $this->actingAs($admin)->delete(route('admin.settings.logo.destroy'))->assertSessionHasNoErrors();
+        $this->assertNull(Branding::logoPath());
+        Storage::disk('public')->assertMissing($path);
     }
 
     public function test_only_admin_can_change_watermark_and_link_must_be_a_web_url(): void

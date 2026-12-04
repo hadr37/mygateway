@@ -77,5 +77,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/settings', [AdminSettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [AdminSettingController::class, 'update'])->name('settings.update');
         Route::put('/settings/watermark', [AdminSettingController::class, 'updateWatermark'])->name('settings.watermark');
+        Route::post('/settings/logo', [AdminSettingController::class, 'updateLogo'])->name('settings.logo');
+        Route::delete('/settings/logo', [AdminSettingController::class, 'destroyLogo'])->name('settings.logo.destroy');
     });
 });

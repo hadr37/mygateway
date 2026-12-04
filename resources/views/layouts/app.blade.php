@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard') · {{ config('app.name') }}</title>
+    <x-favicon />
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
     <style>[x-cloak]{display:none!important}</style>
@@ -29,7 +30,10 @@
     <aside class="md:w-60 md:flex-none bg-emerald-800 text-emerald-50 md:h-screen md:overflow-y-auto">
         <div class="flex items-center justify-between px-5 py-4">
             <div class="flex items-baseline gap-2">
-                <a href="{{ route('dashboard') }}" class="text-lg font-bold">{{ config('app.name') }}</a>
+                <a href="{{ route('dashboard') }}" class="flex items-center gap-2 self-center text-lg font-bold">
+                    @if (\App\Support\Branding::logoUrl())<img src="{{ \App\Support\Branding::logoUrl() }}" alt="" class="w-8 h-8 rounded object-contain bg-white">@endif
+                    {{ config('app.name') }}
+                </a>
                 <a href="{{ route('home') }}" target="_blank" rel="noopener" class="text-xs text-emerald-200 hover:text-white hover:underline">Kunjungi situs ↗</a>
             </div>
             <button class="md:hidden" @click="open = !open">☰</button>

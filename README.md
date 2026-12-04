@@ -29,6 +29,7 @@ Klien / aplikasi pelanggan ──► Laravel :8000 (akun, token, kuota, antrean,
 - **Webhook pelanggan.** Meneruskan pesan masuk dan status pesan, ditandatangani `X-Gateway-Signature` (HMAC token perangkat).
 - **Kuota.** Hanya dipotong untuk pesan yang berhasil terkirim. Kalau pengiriman gagal, kuota dikembalikan.
 - **Watermark.** Pesan pelanggan (bukan admin) diberi baris _Dikirim via MyGateway_ plus link web di akhir pesan atau caption. Teks, link, dan on/off diatur admin di menu Pengaturan. Laporan menyimpan pesan asli tanpa watermark.
+- **Logo.** Admin bisa mengunggah logo (PNG/JPG/WebP, maks 1 MB) di menu Pengaturan. Logo tampil di sidebar, halaman masuk/daftar, halaman depan, dan sebagai ikon tab. Butuh `php artisan storage:link`.
 
 ## Instal di komputer baru (Windows)
 
@@ -157,6 +158,7 @@ Data sesi WhatsApp tidak ada di Git. Untuk memindahkannya, matikan aplikasi deng
 - `gowa\src\storages\` (sesi WhatsApp)
 - `database\database.sqlite` (akun, perangkat, kontak, laporan)
 - `storage\app\private\media\` (lampiran yang diunggah, dipakai pesan terjadwal dan autoreply)
+- `storage\app\public\branding\` (logo yang diunggah admin)
 - `.env` dan `gowa\src\.env`
 
 ## Konfigurasi penting (`.env`)

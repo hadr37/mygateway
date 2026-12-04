@@ -1,6 +1,35 @@
 @extends('layouts.app')
 @section('title', 'Pengaturan')
 @section('content')
+@php $logoUrl = \App\Support\Branding::logoUrl(); @endphp
+<div class="mb-6 rounded-lg bg-white border p-5 space-y-4 max-w-2xl">
+    <div>
+        <h2 class="font-semibold">Logo</h2>
+        <p class="text-sm text-slate-600 mt-1">Tampil di sidebar, halaman masuk/daftar, halaman depan, dan sebagai ikon tab browser. Gunakan gambar persegi agar rapi.</p>
+    </div>
+    <div class="flex items-center gap-4">
+        <div class="grid place-items-center w-16 h-16 rounded-lg border bg-slate-50 overflow-hidden">
+            @if ($logoUrl)
+                <img src="{{ $logoUrl }}" alt="Logo saat ini" class="max-w-full max-h-full object-contain">
+            @else
+                <span class="text-xs text-slate-400 text-center">Bawaan</span>
+            @endif
+        </div>
+        <form method="POST" action="{{ route('admin.settings.logo') }}" enctype="multipart/form-data" class="flex-1 space-y-2">
+            @csrf
+            <input type="file" name="logo" required accept=".png,.jpg,.jpeg,.webp" class="w-full rounded border border-slate-300 px-3 py-2 text-sm">
+            <p class="text-xs text-slate-500">PNG, JPG, atau WebP, maks {{ \App\Support\Branding::LOGO_MAX_KILOBYTES / 1024 }} MB.</p>
+            <button class="rounded bg-emerald-600 px-4 py-2 text-white font-semibold">Unggah logo</button>
+        </form>
+    </div>
+    @if ($logoUrl)
+        <form method="POST" action="{{ route('admin.settings.logo.destroy') }}">
+            @csrf @method('DELETE')
+            <button class="text-sm text-red-600 hover:underline">Kembalikan ke logo bawaan</button>
+        </form>
+    @endif
+</div>
+
 <form method="POST" action="{{ route('admin.settings.update') }}" class="rounded-lg bg-white border p-5 space-y-4 max-w-2xl">
     @csrf @method('PUT')
     <div>

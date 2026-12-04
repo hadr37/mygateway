@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ config('app.name') }} · WhatsApp API Gateway</title>
+    <x-favicon />
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
     <style>
@@ -81,7 +82,11 @@
 <header class="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-slate-100">
     <div class="max-w-6xl mx-auto flex items-center justify-between px-6 py-4">
         <a href="#" class="flex items-center gap-2 text-xl font-bold text-emerald-700">
-            <span class="grid place-items-center w-9 h-9 rounded-lg bg-emerald-600 text-white"><i data-lucide="message-circle" class="w-5 h-5"></i></span>
+            @if (\App\Support\Branding::logoUrl())
+                <img src="{{ \App\Support\Branding::logoUrl() }}" alt="" class="w-9 h-9 rounded-lg object-contain">
+            @else
+                <span class="grid place-items-center w-9 h-9 rounded-lg bg-emerald-600 text-white"><i data-lucide="message-circle" class="w-5 h-5"></i></span>
+            @endif
             {{ $app }}
         </a>
         <nav class="flex items-center gap-5 text-sm">

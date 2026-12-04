@@ -4,11 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') · {{ config('app.name') }}</title>
+    <x-favicon />
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gradient-to-br from-emerald-700 to-emerald-900 min-h-screen flex items-center justify-center p-4">
 <div class="w-full max-w-md bg-white rounded-xl shadow-xl p-8">
-    <a href="{{ route('home') }}" class="block text-center text-2xl font-bold text-emerald-700 mb-6">{{ config('app.name') }}</a>
+    <a href="{{ route('home') }}" class="flex flex-col items-center gap-2 text-center text-2xl font-bold text-emerald-700 mb-6">
+        @if (\App\Support\Branding::logoUrl())<img src="{{ \App\Support\Branding::logoUrl() }}" alt="" class="w-16 h-16 object-contain">@endif
+        {{ config('app.name') }}
+    </a>
     @if ($errors->any())
         <div class="mb-4 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             @foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach
