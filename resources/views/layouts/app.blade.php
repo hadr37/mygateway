@@ -19,7 +19,6 @@
         ['contacts.index', 'Kontak', 'contacts.*'],
         ['autoreplies.index', 'Autoreply', 'autoreplies.*'],
         ['messages.index', 'Laporan', 'messages.index'],
-        ['docs', 'Dokumentasi API', 'docs'],
         ['tips', 'Tips Anti-Blokir', 'tips'],
         ['packages', 'Paket', 'packages'],
     ];

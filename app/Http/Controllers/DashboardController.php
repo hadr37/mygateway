@@ -34,9 +34,4 @@ class DashboardController extends Controller
             'packages' => Package::where('is_active', true)->orderBy('price')->get(),
         ]);
     }
-
-    public function docs(Request $request): View
-    {
-        return view('docs', ['device' => $request->user()->devices()->first()]);
-    }
 }

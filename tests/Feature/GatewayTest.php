@@ -312,7 +312,7 @@ class GatewayTest extends TestCase
         Http::fake(['127.0.0.1:3100/*' => Http::response(['code' => 'SUCCESS', 'results' => ['is_connected' => false, 'is_logged_in' => false]])]);
 
         foreach (['dashboard', 'devices.index', 'messages.compose', 'messages.index', 'contacts.index', 'broadcasts.index',
-            'broadcasts.create', 'autoreplies.index', 'docs', 'tips', 'packages', 'admin.users.index', 'admin.packages.index', 'admin.settings.index'] as $route) {
+            'broadcasts.create', 'autoreplies.index', 'tips', 'packages', 'admin.users.index', 'admin.packages.index', 'admin.settings.index'] as $route) {
             $response = $this->actingAs($admin)->get(route($route));
             $this->assertSame(200, $response->status(), "$route returned {$response->status()} ".$response->headers->get('Location'));
         }

@@ -26,7 +26,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/packages', [DashboardController::class, 'packages'])->name('packages');
-    Route::get('/docs', [DashboardController::class, 'docs'])->name('docs');
     Route::view('/tips', 'tips')->name('tips');
 
     Route::get('/devices', [DeviceController::class, 'index'])->name('devices.index');
