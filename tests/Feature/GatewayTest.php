@@ -12,6 +12,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\MessageDispatcher;
 use App\Support\Branding;
+use App\Support\TemplateLibrary;
 use App\Support\Watermark;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -321,6 +322,20 @@ class GatewayTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r['message'] === 'Dari pelanggan');
     }
 
+    public function test_template_use_links_prefill_the_message_forms(): void
+    {
+        $user = $this->customer();
+        $this->device($user);
+        $template = TemplateLibrary::find('promo-diskon');
+
+        $this->actingAs($user)->get(route('templates'))
+            ->assertSee($template['title'])
+            ->assertSee(route('messages.compose', ['template' => 'promo-diskon']));
+        $this->actingAs($user)->get(route('messages.compose', ['template' => 'promo-diskon']))->assertSee($template['body']);
+        $this->actingAs($user)->get(route('broadcasts.create', ['template' => 'promo-diskon']))->assertSee($template['body']);
+        $this->actingAs($user)->get(route('messages.compose', ['template' => 'tidak-ada']))->assertOk()->assertDontSee($template['body']);
+    }
+
     public function test_admin_uploaded_logo_replaces_the_old_one_and_shows_on_pages(): void
     {
         Storage::fake('public');
@@ -349,6 +364,8 @@ class GatewayTest extends TestCase
         $this->actingAs($this->customer())->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->image('x.png')])->assertForbidden();
         $this->actingAs($this->customer())->delete(route('admin.settings.logo.destroy'))->assertForbidden();
         $this->actingAs($admin)->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->createWithContent('logo.svg', '<svg onload="alert(1)"/>')])
+            ->assertSessionHasErrors('logo');
+        $this->actingAs($admin)->post(route('admin.settings.logo'), ['logo' => UploadedFile::fake()->image('besar.png')->size(5 * 1024 + 1)])
             ->assertSessionHasErrors('logo');
         $this->assertSame($path, Branding::logoPath());
 
@@ -541,7 +558,7 @@ class GatewayTest extends TestCase
         Http::fake(['127.0.0.1:3100/*' => Http::response(['code' => 'SUCCESS', 'results' => ['is_connected' => false, 'is_logged_in' => false]])]);
 
         foreach (['dashboard', 'devices.index', 'messages.compose', 'messages.index', 'contacts.index', 'broadcasts.index',
-            'broadcasts.create', 'autoreplies.index', 'tips', 'packages', 'admin.users.index', 'admin.packages.index', 'admin.settings.index'] as $route) {
+            'broadcasts.create', 'autoreplies.index', 'templates', 'tips', 'packages', 'admin.users.index', 'admin.packages.index', 'admin.settings.index'] as $route) {
             $response = $this->actingAs($admin)->get(route($route));
             $this->assertSame(200, $response->status(), "$route returned {$response->status()} ".$response->headers->get('Location'));
         }

@@ -7,6 +7,7 @@ use App\Services\MessageDispatcher;
 use App\Support\MessageTemplate;
 use App\Support\Phone;
 use App\Support\SafeUrl;
+use App\Support\TemplateLibrary;
 use Tests\TestCase;
 
 class SupportTest extends TestCase
@@ -28,6 +29,17 @@ class SupportTest extends TestCase
         $this->assertSame('Halo Budi dari Bandung', MessageTemplate::render('Halo {name} dari {var1}', 'Budi', ['Bandung']));
         $out = MessageTemplate::render('{Hai|Halo} {name}', 'Sari');
         $this->assertContains($out, ['Hai Sari', 'Halo Sari']);
+    }
+
+    public function test_every_ready_made_template_fills_all_its_placeholders(): void
+    {
+        foreach (TemplateLibrary::all() as $template) {
+            foreach (array_keys($template['variables']) as $var) {
+                $this->assertStringContainsString('{'.$var.'}', $template['body'], $template['slug']);
+            }
+            $rendered = MessageTemplate::render($template['body'], $template['sample']['name'], $template['sample']['vars']);
+            $this->assertDoesNotMatchRegularExpression('/[{}]/', $rendered, $template['slug']);
+        }
     }
 
     public function test_delay_and_target_parsing(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Message;
 use App\Services\MessageDispatcher;
 use App\Support\MediaFile;
+use App\Support\TemplateLibrary;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -73,7 +74,10 @@ class MessageController extends Controller
 
     public function compose(Request $request): View
     {
-        return view('messages.compose', ['devices' => $request->user()->devices()->orderBy('name')->get()]);
+        return view('messages.compose', [
+            'devices' => $request->user()->devices()->orderBy('name')->get(),
+            'templateBody' => TemplateLibrary::body($request->query('template')),
+        ]);
     }
 
     public function send(Request $request, MessageDispatcher $dispatcher): RedirectResponse

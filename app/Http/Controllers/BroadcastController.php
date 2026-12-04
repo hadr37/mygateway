@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Broadcast;
 use App\Services\MessageDispatcher;
 use App\Support\MediaFile;
+use App\Support\TemplateLibrary;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -31,6 +32,7 @@ class BroadcastController extends Controller
                 ->selectRaw('group_name, count(*) as total')->groupBy('group_name')->orderBy('group_name')->get(),
             'allContacts' => $user->contacts()->count(),
             'delayBounds' => MessageDispatcher::delayBounds(),
+            'templateBody' => TemplateLibrary::body($request->query('template')),
         ]);
     }
 

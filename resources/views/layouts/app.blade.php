@@ -17,6 +17,7 @@
         ['devices.index', 'Perangkat', 'devices.*'],
         ['messages.compose', 'Kirim Pesan', 'messages.compose'],
         ['broadcasts.index', 'Broadcast', 'broadcasts.*'],
+        ['templates', 'Template Pesan', 'templates'],
         ['contacts.index', 'Kontak', 'contacts.*'],
         ['autoreplies.index', 'Autoreply', 'autoreplies.*'],
         ['messages.index', 'Laporan', 'messages.index'],

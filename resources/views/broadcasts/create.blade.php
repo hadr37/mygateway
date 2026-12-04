@@ -32,7 +32,8 @@
 
     <div>
         <label class="block text-sm font-medium mb-1">Pesan</label>
-        <textarea name="message" rows="6" class="w-full rounded border border-slate-300 px-3 py-2">{{ old('message', "{Halo|Hai} {name},\n\n") }}</textarea>
+        <x-template-picker />
+        <textarea name="message" rows="6" class="w-full rounded border border-slate-300 px-3 py-2">{{ old('message', $templateBody ?? "{Halo|Hai} {name},\n\n") }}</textarea>
         <p class="text-xs text-slate-500 mt-1"><code>{name}</code>, <code>{var1}</code>… diisi dari data kontak. <code>{a|b|c}</code> dipilih acak agar tiap pesan berbeda (mengurangi risiko blokir).</p>
     </div>
     <div>

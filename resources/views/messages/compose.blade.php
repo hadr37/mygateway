@@ -18,7 +18,8 @@
     </div>
     <div>
         <label class="block text-sm font-medium mb-1">Pesan</label>
-        <textarea name="message" rows="5" class="w-full rounded border border-slate-300 px-3 py-2">{{ old('message') }}</textarea>
+        <x-template-picker />
+        <textarea name="message" rows="5" class="w-full rounded border border-slate-300 px-3 py-2">{{ old('message', $templateBody) }}</textarea>
         <p class="text-xs text-slate-500 mt-1">Variabel: <code>{name}</code>, <code>{var1}</code>, <code>{var2}</code>. Spintax: <code>{Halo|Hai|Pagi}</code> dipilih acak per penerima.</p>
     </div>
     <div class="grid sm:grid-cols-3 gap-4">

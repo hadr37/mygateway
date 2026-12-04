@@ -23,13 +23,14 @@ Klien / aplikasi pelanggan ──► Laravel :8000 (akun, token, kuota, antrean,
   - Media (gambar, video, PDF, dokumen) dikirim sebagai upload `file` multipart, maks 20 MB. Parameter `url` tidak didukung.
   - Pengiriman bisa diatur dengan `schedule` (unix timestamp), `delay` (`5` atau `5-15`), dan `countryCode`.
 - **Broadcast.** Kirim ke grup kontak, semua kontak, atau daftar manual, dengan jeda acak. Progres per penerima bisa dipantau, dan broadcast bisa dihentikan.
+- **Template pesan.** Menu Template Pesan berisi panduan `{name}`, `{var1}`, spintax, dan format WhatsApp, plus template siap pakai (pesanan, resi, tagihan, promo, jadwal, undangan, ulasan, OTP) yang bisa langsung dipakai di Kirim Pesan atau Broadcast. Template ada di `app/Support/TemplateLibrary.php`.
 - **Kontak.** Grup dan variabel per kontak, plus impor CSV (`nomor,nama,grup,var1,...`).
 - **Autoreply.** Pencocokan sama persis, mengandung, diawali, atau semua pesan. Bisa per perangkat atau untuk semua perangkat, dengan opsi hanya chat pribadi.
 - **Laporan.** Status pesan: pending, sent, delivered, read, failed, atau received. Bisa difilter dan diekspor ke CSV.
 - **Webhook pelanggan.** Meneruskan pesan masuk dan status pesan, ditandatangani `X-Gateway-Signature` (HMAC token perangkat).
 - **Kuota.** Hanya dipotong untuk pesan yang berhasil terkirim. Kalau pengiriman gagal, kuota dikembalikan.
 - **Watermark.** Pesan pelanggan (bukan admin) diberi baris _Dikirim via MyGateway_ plus link web di akhir pesan atau caption. Teks, link, dan on/off diatur admin di menu Pengaturan. Laporan menyimpan pesan asli tanpa watermark.
-- **Logo.** Admin bisa mengunggah logo (PNG/JPG/WebP, maks 1 MB) di menu Pengaturan. Logo tampil di sidebar, halaman masuk/daftar, halaman depan, dan sebagai ikon tab. Butuh `php artisan storage:link`.
+- **Logo.** Admin bisa mengunggah logo (PNG/JPG/WebP, maks 5 MB) di menu Pengaturan. Logo tampil di sidebar, halaman masuk/daftar, halaman depan, dan sebagai ikon tab. Butuh `php artisan storage:link`.
 
 ## Instal di komputer baru (Windows)
 

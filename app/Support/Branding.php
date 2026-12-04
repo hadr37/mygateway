@@ -16,7 +16,7 @@ class Branding
 
     public const LOGO_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
 
-    public const LOGO_MAX_KILOBYTES = 1024;
+    public const LOGO_MAX_KILOBYTES = 5 * 1024;
 
     public static function logoPath(): ?string
     {
