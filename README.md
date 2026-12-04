@@ -29,13 +29,104 @@ Klien / aplikasi pelanggan ──► Laravel :8000 (akun, token, kuota, antrean,
 - **Webhook pelanggan.** Meneruskan pesan masuk dan status pesan, ditandatangani `X-Gateway-Signature` (HMAC token perangkat).
 - **Kuota.** Hanya dipotong untuk pesan yang berhasil terkirim. Kalau pengiriman gagal, kuota dikembalikan.
 
-## Menjalankan (Laragon / Windows)
+## Instal di komputer baru (Windows)
+
+Kode mesin GOWA sudah ada di folder `gowa/`, jadi tidak perlu meng-clone repo GOWA terpisah.
+
+### 1. Siapkan software
+
+| Software | Versi | Catatan |
+|---|---|---|
+| PHP | 8.4+ | Ekstensi `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `curl`, `fileinfo` aktif. [Laragon](https://laragon.org) sudah menyediakan semuanya. |
+| Composer | 2.x | |
+| Go | sesuai `gowa/src/go.mod` | Hanya untuk mem-build `whatsapp.exe` sekali. Unduh di https://go.dev/dl |
+| Git | | |
+
+Node.js tidak wajib. Tailwind dan Alpine dimuat dari CDN.
+
+### 2. Ambil kode
+
+```bat
+git clone https://github.com/hadr37/mygateway.git
+cd mygateway
+composer install
+```
+
+Kalau memakai Laragon, clone ke `C:\laragon\www\`.
+
+### 3. Konfigurasi Laravel
+
+```bat
+copy .env.example .env
+php artisan key:generate
+```
+
+Buat satu password acak untuk koneksi Laravel ke GOWA:
+
+```bat
+php -r "echo bin2hex(random_bytes(16));"
+```
+
+Masukkan hasilnya ke `.env`:
+
+```dotenv
+GOWA_PASSWORD=<password-acak>
+GATEWAY_ADMIN_EMAIL=admin@mygateway.test
+GATEWAY_ADMIN_PASSWORD=<password-admin-pilihanmu>
+```
+
+Kalau `GATEWAY_ADMIN_PASSWORD` dikosongkan, password admin dibuat acak dan dicetak di terminal saat langkah 5.
+
+### 4. Konfigurasi GOWA
+
+Buat file `gowa/src/.env` berisi berikut. Password di `APP_BASIC_AUTH` **harus sama** dengan `GOWA_PASSWORD` di langkah 3.
+
+```dotenv
+APP_PORT=3100
+APP_HOST=127.0.0.1
+APP_DEBUG=false
+APP_OS=MyGateway
+APP_BASIC_AUTH=gateway:<password-acak>
+APP_UI_ENABLED=true
+MCP_ENABLED=false
+
+DB_URI=file:storages/whatsapp.db?_foreign_keys=on
+
+# Tanpa webhook global: setiap perangkat mendapat webhook bertanda tangan dari Laravel.
+WHATSAPP_WEBHOOK=
+WHATSAPP_CHAT_STORAGE=true
+WHATSAPP_AUTO_DOWNLOAD_MEDIA=false
+WHATSAPP_ACCOUNT_VALIDATION=true
+```
+
+Jangan pakai `gowa/src/.env.example` mentah-mentah: isinya contoh dari proyek GOWA (port 3000, webhook ke webhook.site), bukan untuk MyGateway.
+
+### 5. Database
+
+```bat
+type nul > database\database.sqlite
+php artisan migrate --seed
+php artisan storage:link
+```
+
+`--seed` membuat paket dan akun admin. Catat email dan password admin yang dicetak.
+
+### 6. Jalankan
 
 ```bat
 start.bat
 ```
 
-`start.bat` membuka GOWA, `php artisan serve`, queue worker, dan scheduler. Setelah itu buka http://127.0.0.1:8000.
+Saat pertama dijalankan, `start.bat` mem-build `gowa\src\whatsapp.exe` dengan Go (butuh internet untuk mengunduh dependensi Go). Setelah itu buka http://127.0.0.1:8000, login sebagai admin, lalu tambahkan perangkat dan scan QR dari WhatsApp di HP.
+
+## Menjalankan sehari-hari
+
+```bat
+start.bat     :: menyalakan semua proses di background
+stop.bat      :: mematikan semuanya
+```
+
+`start.bat` menjalankan empat proses tanpa jendela terminal: GOWA (port 3100), `php artisan serve` (port 8000), queue worker, dan scheduler. Output tiap proses masuk ke `storage\logs\gowa.log`, `web.log`, `queue.log`, dan `scheduler.log` (plus `*-error.log`).
 
 Tanpa `start.bat`, jalankan keempat proses ini secara manual:
 
@@ -46,17 +137,25 @@ php artisan queue:work --tries=1          # WAJIB: pesan dikirim oleh worker
 php artisan schedule:work                 # sinkron status perangkat tiap 5 menit
 ```
 
-Build ulang GOWA dengan `go build -tags purego -o whatsapp.exe .` di folder `gowa/src`. Tag `purego` dipakai karena Windows ini tidak punya compiler C untuk CGO.
+Build ulang GOWA dengan `go build -tags purego -o whatsapp.exe .` di folder `gowa/src`. Tag `purego` dipakai agar tidak butuh compiler C (CGO) di Windows.
 
-### Instal dari awal
+### Memperbarui GOWA
+
+Folder `gowa/` dimasukkan dengan git subtree dari [go-whatsapp-web-multidevice](https://github.com/aldinokemal/go-whatsapp-web-multidevice). Untuk pindah ke rilis baru (ganti nomor versinya):
 
 ```sh
-composer install
-cp .env.example .env && php artisan key:generate
-# Isi GOWA_PASSWORD = password di gowa/src/.env (APP_BASIC_AUTH=gateway:PASSWORD)
-php artisan migrate --seed      # membuat paket + akun admin (password dicetak di terminal)
-php artisan storage:link
+git subtree pull --prefix=gowa https://github.com/aldinokemal/go-whatsapp-web-multidevice.git v9.13.0 --squash
 ```
+
+Setelah itu jalankan `stop.bat`, hapus `gowa\src\whatsapp.exe`, lalu `start.bat` untuk mem-build ulang.
+
+### Pindah komputer tanpa scan QR ulang
+
+Data sesi WhatsApp tidak ada di Git. Untuk memindahkannya, matikan aplikasi dengan `stop.bat` di kedua komputer, lalu salin:
+
+- `gowa\src\storages\` (sesi WhatsApp)
+- `database\database.sqlite` (akun, perangkat, kontak, laporan)
+- `.env` dan `gowa\src\.env`
 
 ## Konfigurasi penting (`.env`)
 
