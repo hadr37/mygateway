@@ -41,7 +41,8 @@ class Watermark
             self::url(),
         ]);
 
-        return $lines === [] ? null : implode("\n", $lines);
+        // One compact line; WhatsApp has no right alignment to pin it to a corner.
+        return $lines === [] ? null : implode(' · ', $lines);
     }
 
     /** Append the footer to a message or caption sent by $sender. */

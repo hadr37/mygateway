@@ -303,7 +303,7 @@ class GatewayTest extends TestCase
 
         $this->postJson('/api/send', ['target' => '08123456789', 'message' => 'Pesanan dikirim'], ['Authorization' => $device->token])->assertOk();
 
-        Http::assertSent(fn (HttpRequest $r) => $r['message'] === "Pesanan dikirim\n\n_Dikirim via MyGateway_\nhttps://mygateway.id");
+        Http::assertSent(fn (HttpRequest $r) => $r['message'] === "Pesanan dikirim\n\n_Dikirim via MyGateway_ · https://mygateway.id");
         $this->assertSame('Pesanan dikirim', Message::first()->message);
     }
 
@@ -384,7 +384,7 @@ class GatewayTest extends TestCase
             ->assertSessionHasErrors('watermark_url');
         $this->actingAs($admin)->put(route('admin.settings.watermark'), $settings)->assertSessionHasNoErrors();
 
-        $this->assertSame("_Kirim via MyGateway_\nhttps://mygateway.id", Watermark::footer());
+        $this->assertSame('_Kirim via MyGateway_ · https://mygateway.id', Watermark::footer());
     }
 
     public function test_superadmin_sets_random_delay_range_that_senders_cannot_escape(): void

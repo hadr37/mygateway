@@ -54,7 +54,7 @@
     @csrf @method('PUT')
     <div>
         <h2 class="font-semibold">Watermark pesan</h2>
-        <p class="text-sm text-slate-600 mt-1">Ditambahkan di akhir setiap pesan (atau caption media) yang dikirim pelanggan lewat gateway. Pesan dari akun admin tidak diberi watermark. Link otomatis bisa diklik di WhatsApp.</p>
+        <p class="text-sm text-slate-600 mt-1">Ditambahkan sebagai satu baris di bawah setiap pesan (atau caption media) yang dikirim pelanggan lewat gateway, dipisah satu baris kosong. Pesan dari akun admin tidak diberi watermark. Link otomatis bisa diklik di WhatsApp. WhatsApp tidak mendukung teks rata kanan, jadi watermark tampil rata kiri.</p>
     </div>
     <label class="flex items-center gap-2 text-sm">
         <input type="hidden" name="watermark_enabled" value="0">

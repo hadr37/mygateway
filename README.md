@@ -29,7 +29,7 @@ Klien / aplikasi pelanggan ──► Laravel :8000 (akun, token, kuota, antrean,
 - **Laporan.** Status pesan: pending, sent, delivered, read, failed, atau received. Bisa difilter dan diekspor ke CSV.
 - **Webhook pelanggan.** Meneruskan pesan masuk dan status pesan, ditandatangani `X-Gateway-Signature` (HMAC token perangkat).
 - **Kuota.** Hanya dipotong untuk pesan yang berhasil terkirim. Kalau pengiriman gagal, kuota dikembalikan.
-- **Watermark.** Pesan pelanggan (bukan admin) diberi baris _Dikirim via MyGateway_ plus link web di akhir pesan atau caption. Teks, link, dan on/off diatur admin di menu Pengaturan. Laporan menyimpan pesan asli tanpa watermark.
+- **Watermark.** Pesan pelanggan (bukan admin) diberi satu baris _Dikirim via MyGateway_ · link web di bawah pesan atau caption, dipisah satu baris kosong. Teks, link, dan on/off diatur admin di menu Pengaturan. Laporan menyimpan pesan asli tanpa watermark.
 - **Logo.** Admin bisa mengunggah logo (PNG/JPG/WebP, maks 5 MB) di menu Pengaturan. Logo tampil di sidebar, halaman masuk/daftar, halaman depan, dan sebagai ikon tab. Butuh `php artisan storage:link`.
 
 ## Instal di komputer baru (Windows)
